@@ -4,7 +4,8 @@ import Icon from "./Icon";
 // Icon buttons for every contact channel. `only` picks a subset; `compact` hides the labels (footer circles);
 // `iconOnly` hides labels while keeping pill buttons (contact section).
 export default function Channels({ only, place, compact = false, iconOnly = false }: { only?: string[]; place: string; compact?: boolean; iconOnly?: boolean }) {
-  const list = only ? CHANNELS.filter((c) => only.includes(c.id)) : CHANNELS;
+  // `only` also sets the display order: the first id sits first in the row.
+  const list = only ? only.flatMap((id) => CHANNELS.filter((c) => c.id === id)) : CHANNELS;
   return (
     <ul className={`channels${compact ? " compact" : ""}${iconOnly ? " icon-only" : ""}`}>
       {list.map((c) => (

@@ -2,21 +2,23 @@ import { CHECK, PERSON } from "../data";
 import BrandMark from "./BrandMark";
 import Icon from "./Icon";
 
+// Paths start with "/" so the menu also works on article pages.
 export const NAV = [
-  { href: "#services", label: "خدمات" },
-  { href: "#check", label: CHECK.short },
-  { href: "#training", label: "آموزش" },
-  { href: "#about", label: "درباره من" },
-  { href: "#experience", label: "سوابق" },
-  { href: "#work", label: "همکاری" },
-  { href: "#contact", label: "تماس" },
+  { href: "/#services", label: "خدمات" },
+  { href: "/#check", label: CHECK.short },
+  { href: "/#training", label: "آموزش" },
+  { href: "/articles", label: "مقالات" },
+  { href: "/#about", label: "درباره من" },
+  { href: "/#experience", label: "سوابق" },
+  { href: "/#work", label: "همکاری" },
+  { href: "/#contact", label: "تماس" },
 ];
 
 export default function Header({ onToggleTheme }: { onToggleTheme: () => void }) {
   return (
     <header className="top">
       <div className="bar glass">
-        <a className="brand" href="#main" aria-label={PERSON.name}>
+        <a className="brand" href="/" aria-label={PERSON.name}>
           <BrandMark />
           <span className="bn">{PERSON.name}</span>
         </a>
@@ -33,7 +35,7 @@ export default function Header({ onToggleTheme }: { onToggleTheme: () => void })
           <Icon name="moon" />
         </button>
         {/* Without JavaScript this is a plain link to the form; with it, the form opens in a dialog. */}
-        <a className="btn hot" href="#request" data-track="req:header" onClick={(e) => { e.preventDefault(); dispatchEvent(new CustomEvent("bj:request")); }}>
+        <a className="btn hot" href="/#request" data-track="req:header" onClick={(e) => { e.preventDefault(); dispatchEvent(new CustomEvent("bj:request")); }}>
           <Icon name="calendar" />
           <span className="t">درخواست مشاوره</span>
         </a>

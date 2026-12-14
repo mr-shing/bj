@@ -1,4 +1,4 @@
-import { TRAINING, TRAINING_FORMATS, TRAINING_TOPICS } from "../data";
+import { TRAINING, TRAINING_FORMATS } from "../data";
 import Eyebrow from "./Eyebrow";
 import Icon from "./Icon";
 
@@ -21,12 +21,6 @@ export default function Training() {
                 {f.id === "public" ? "خبرم کنید" : "درخواست"} <Icon name="arrow" />
               </a>
             </li>
-          ))}
-        </ul>
-        <h3 className="topics-title" data-reveal>موضوع‌ها</h3>
-        <ul className="topics" data-reveal>
-          {TRAINING_TOPICS.map((t) => (
-            <li key={t.id}><Icon name={t.icon} />{t.label}</li>
           ))}
         </ul>
         {TRAINING.photos.length > 0 && (

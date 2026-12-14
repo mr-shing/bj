@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { CHECK, EVALUATION_QUESTIONS as QUESTIONS, RESULT_TIERS, sms, whatsapp } from "../data";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { CHECK, EVALUATION_QUESTIONS as QUESTIONS, RESULT_TIERS } from "../data";
 import { track } from "../track";
-import Icon from "./Icon";
 
 const fa = (n: number) => Math.round(n).toLocaleString("fa-IR");
 const RING = 97.4; // circumference of r=15.5
@@ -18,22 +17,34 @@ function Ring({ value, label, big }: { value: number; label: string; big?: boole
   );
 }
 
-// Score is the answers' share of the possible range, mapped to 10–100.
+// Every question counts the same, from worst to best, mapped to 10–100.
+// The budget question is not scored: it sorts leads, it does not show ability.
 function score(picks: number[]) {
-  let total = 0, min = 0, max = 0;
+  let sum = 0;
+  let count = 0;
   QUESTIONS.forEach((q, i) => {
+    if (q.budget) return;
     const pts = q.options.map((o) => o.points);
-    min += Math.min(...pts);
-    max += Math.max(...pts);
-    total += q.options[picks[i]]?.points ?? 0;
+    const min = Math.min(...pts);
+    const max = Math.max(...pts);
+    const picked = q.options[picks[i]]?.points ?? min;
+    sum += max === min ? 1 : (picked - min) / (max - min);
+    count += 1;
   });
-  return Math.max(10, Math.min(100, Math.round(10 + ((total - min) / Math.max(1, max - min)) * 90)));
+  return Math.max(10, Math.min(100, Math.round(10 + (sum / Math.max(1, count)) * 90)));
 }
 
 export default function Assessment() {
   const [step, setStep] = useState(0);
   const [picks, setPicks] = useState<number[]>([]);
-  const [copied, setCopied] = useState(false);
+  // Name and phone are asked once, after the last question and before the result.
+  // The panel shows them, so they are sent together with the answers.
+  const [name, setName] = useState("");
+  const [biz, setBiz] = useState("");
+  const [phone, setPhone] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [sendError, setSendError] = useState("");
   const done = step >= QUESTIONS.length;
   useEffect(() => { if (done) track("check_done"); }, [done]);
 
@@ -41,25 +52,20 @@ export default function Assessment() {
     if (!done) return null;
     const value = score(picks);
     const tier = RESULT_TIERS.find((t) => value >= t.min) ?? RESULT_TIERS[RESULT_TIERS.length - 1];
-    // Weakest answers: furthest below that question's best option. Budget is reported, never "weak".
-    const weak = QUESTIONS.map((q, i) => {
+    // Weakest areas: names of the three questions answered furthest below their best option.
+    // Budget is reported, never "weak".
+    const areas = QUESTIONS.map((q, i) => {
       const best = Math.max(...q.options.map((o) => o.points));
-      const opt = q.options[picks[i]];
-      return { q, opt, gap: (best - opt.points) / Math.max(1, best) };
+      const got = q.options[picks[i]]?.points ?? best;
+      return { area: q.area, budget: !!q.budget, gap: (best - got) / Math.max(1, best) };
     })
-      .filter((w) => w.gap > 0 && !w.q.budget)
+      .filter((w) => w.gap > 0 && w.area && !w.budget)
       .sort((a, b) => b.gap - a.gap)
-      .slice(0, 3);
+      .slice(0, 3)
+      .map((w) => w.area);
     const budgetQ = QUESTIONS.findIndex((q) => q.budget);
     const budget = budgetQ >= 0 ? QUESTIONS[budgetQ].options[picks[budgetQ]]?.label : "";
-    const message = [
-      `سلام آقای جمشیدی، «${CHECK.name}» را در سایت انجام دادم.`,
-      `امتیاز: ${fa(value)} از ۱۰۰ (${tier.title})`,
-      weak.length ? `ضعیف‌ترین بخش‌ها: ${weak.map((w) => w.q.question).join("، ")}` : "",
-      budget ? `بودجه ماهانه رشد: ${budget}` : "",
-      "می‌خواهم برای جلسه رایگان وقت بگیرم.",
-    ].filter(Boolean).join("\n");
-    return { value, tier, weak, message };
+    return { value, tier, areas, budget };
   }, [done, picks]);
 
   const q = QUESTIONS[Math.min(step, QUESTIONS.length - 1)];
@@ -71,15 +77,48 @@ export default function Assessment() {
     next[step] = i;
     setPicks(next);
   };
-  const restart = () => { setPicks([]); setStep(0); setCopied(false); };
-  const copyResult = async () => {
-    if (!result) return;
-    track("cta", { c: "copy", p: "result" });
+  // Sends the name, phone and answers to the site, where the panel lists them. The result opens after that.
+  const sendResult = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!result || sending) return;
+    if (!name.trim()) {
+      setSendError("نامتان را بنویسید.");
+      return;
+    }
+    // Accepts Persian digits, spaces, dashes and a leading +.
+    const tel = phone
+      .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+      .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+      .replace(/[^\d+]/g, "");
+    if (tel.replace(/\D/g, "").length < 10) {
+      setSendError("شماره تلفن را کامل بنویسید.");
+      return;
+    }
+    setSending(true);
+    setSendError("");
     try {
-      await navigator.clipboard.writeText(result.message);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch { /* clipboard blocked: the buttons above still carry the text */ }
+      const res = await fetch("/api/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          biz,
+          phone: tel,
+          score: result.value,
+          tier: result.tier.title,
+          budget: result.budget,
+          // The budget answer is sent once, in "budget"; it is not repeated here.
+          answers: QUESTIONS.flatMap((qq, i) => (qq.budget ? [] : [{ q: qq.question, a: qq.options[picks[i]]?.label || "" }])),
+        }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      track("cta", { c: "send", p: "check-result" });
+      setSent(true);
+    } catch {
+      setSendError("ثبت نشد. دوباره تلاش کنید.");
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -88,7 +127,7 @@ export default function Assessment() {
         <div className="check-head">
           <p className="kicker" data-reveal>کسب‌وکار شما کجا مشتری از دست می‌دهد؟</p>
           <h2 id="check-title" data-reveal>{CHECK.name}</h2>
-          <p className="lead" data-reveal>۱۲ سؤال کوتاه، حدود دو دقیقه. آخرش ضعیف‌ترین بخش‌های کارتان را می‌بینید و اگر خواستید، نتیجه را برایم می‌فرستید تا در یک جلسه یک‌ساعته رایگان، حضوری یا آنلاین، درباره‌اش حرف بزنیم.</p>
+          <p className="lead" data-reveal>۱۲ سؤال کوتاه، حدود دو دقیقه. آخرش با شماره تلفنتان نتیجه و ضعیف‌ترین بخش‌های کارتان را می‌بینید. اگر خواستید، در یک جلسه یک‌ساعته رایگان، حضوری یا آنلاین، درباره‌اش حرف بزنیم.</p>
         </div>
 
         <div className="quiz glass">
@@ -105,9 +144,7 @@ export default function Assessment() {
                   </button>
                 ))}
               </div>
-              <div aria-live="polite">{picked !== undefined && <p className="fb">{q.options[picked].feedback}</p>}</div>
               <div className="qfoot">
-                <span>جواب‌ها جایی ذخیره یا ارسال نمی‌شود.</span>
                 <div className="nav">
                   {step > 0 && (
                     <button className="btn small" type="button" onClick={() => setStep(step - 1)}>قبلی</button>
@@ -118,6 +155,37 @@ export default function Assessment() {
                 </div>
               </div>
             </>
+          ) : !sent ? (
+            <form className="result-form" onSubmit={sendResult} noValidate>
+              <p className="result-form-title">قدم آخر: برای دیدن نتیجه، نام و شماره تلفنتان را بنویسید.</p>
+              <div className="row">
+                <label className="field">
+                  <span>نام و نام خانوادگی</span>
+                  <input type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+                </label>
+                <label className="field">
+                  <span>نام کسب‌وکار <small>(اختیاری)</small></span>
+                  <input type="text" autoComplete="organization" value={biz} onChange={(e) => setBiz(e.target.value)} />
+                </label>
+              </div>
+              <label className="field">
+                <span>شماره تلفن <small>(برای هماهنگی جلسه)</small></span>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  dir="ltr"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="۰۹۱۲۳۴۵۶۷۸۹"
+                  required
+                />
+              </label>
+              <p className="err" role="alert">{sendError}</p>
+              <button className="btn hot" type="submit" disabled={sending}>
+                {sending ? "در حال ثبت…" : "دیدن نتیجه"}
+              </button>
+            </form>
           ) : (
             <div className="result">
               <div className="result-top">
@@ -127,32 +195,11 @@ export default function Assessment() {
                   <h3>{result.tier.title}</h3>
                 </div>
               </div>
-              <p>{result.tier.text}</p>
-              {result.weak.length > 0 && (
-                <ul className="weak">
-                  {result.weak.map((w) => (
-                    <li key={w.q.id}><b>{w.q.question}</b>{w.opt.feedback}</li>
-                  ))}
-                </ul>
-              )}
-              <div className="ctas" style={{ marginTop: 0 }}>
-                <a className="btn hot" href={whatsapp(result.message)} target="_blank" rel="noopener" data-track="wa:result">
-                  <Icon name="chat" />
-                  فرستادن نتیجه در واتساپ
-                </a>
-                <a className="btn" href={sms(result.message)} data-track="sms:result">
-                  <Icon name="sms" />
-                  فرستادن با پیامک
-                </a>
-                <button className="btn" type="button" onClick={copyResult} aria-live="polite">
-                  <Icon name="copy" />
-                  {copied ? "کپی شد" : "کپی متن نتیجه"}
-                </button>
-                <button className="btn ghost" type="button" onClick={restart}>
-                  <Icon name="refresh" />
-                  از اول
-                </button>
-              </div>
+              <p>
+                {result.tier.text}
+                {result.areas.length > 0 && ` ضعیف‌ترین بخش‌های کارتان: ${result.areas.join("، ")}.`}
+              </p>
+              <p className="result-note" role="status">نتیجه و شماره تلفنتان ثبت شد. ما با شما تماس می‌گیریم.</p>
             </div>
           )}
         </div>

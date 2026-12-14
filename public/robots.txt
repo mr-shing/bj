@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /e
+Disallow: /healthz
+Disallow: /login-panel
 
 Sitemap: https://behzadjamshidi.ir/sitemap.xml

@@ -36,11 +36,11 @@ export const sms = (text = HELLO) => `sms:${PERSON.phone}?&body=${encodeURICompo
 // One name everywhere, matching the Instagram DM.
 // Every way to reach Behzad, in the order shown on the page. "msg" channels open a chat; the rest are profiles.
 export const CHANNELS = [
-  { id: "wa", label: "واتساپ", icon: "chat", href: () => whatsapp(), external: true },
+  { id: "wa", label: "واتساپ", icon: "whatsapp", href: () => whatsapp(), external: true },
   { id: "sms", label: "پیامک", icon: "sms", href: () => sms(), external: false },
   { id: "tel", label: "تماس", icon: "phone", href: () => `tel:${PERSON.phone}`, external: false },
-  { id: "bale", label: "بله", icon: "bubble", href: () => PERSON.socials.bale, external: true },
-  { id: "rubika", label: "روبیکا", icon: "bubbles", href: () => PERSON.socials.rubika, external: true },
+  { id: "bale", label: "بله", icon: "bale", href: () => PERSON.socials.bale, external: true },
+  { id: "rubika", label: "روبیکا", icon: "rubika", href: () => PERSON.socials.rubika, external: true },
   { id: "tg", label: "تلگرام", icon: "send", href: () => PERSON.socials.telegram, external: true },
   { id: "ig", label: "اینستاگرام", icon: "instagram", href: () => PERSON.socials.instagram, external: true },
   { id: "in", label: "لینکدین", icon: "linkedin", href: () => PERSON.socials.linkedin, external: true },
@@ -264,7 +264,6 @@ export const CREDENTIALS: Credential[] = [
   { icon: "users", kind: "آموزش سازمانی", title: "پرسنل پشتیبانی زودکس و مبیت" },
   { icon: "users", kind: "آموزش سازمانی", title: "پرسنل کرمانول" },
   { icon: "presentation", kind: "سخنرانی", title: "استاد مهمان کارگاه آموزش فروش" },
-  { icon: "briefcase", kind: "نمایشگاه", title: "الکامپ کرمان", text: "آموزش تیم و اداره غرفه آواپرداز" },
 ];
 
 // How a collaboration starts. Order matters: it is a real sequence.
@@ -312,7 +311,8 @@ export const RESULT_TIERS = [
 export const EVALUATION_QUESTIONS: Question[] = [
   {
     id: "q1",
-    question: "مشتریان شما از کجا شما را پیدا می‌کنند؟",
+    area: "جذب مشتری",
+    question: "بیشترین مشتری‌هایتان از کدام راه شما را پیدا می‌کنند؟",
     options: [
       { label: "بیشتر از طریق معرفی دهان‌به‌دهان یا مشتریان قدیمی", points: 5, feedback: "معرفی ارزان‌ترین مشتری را می‌آورد، ولی کم و زیادش دست شما نیست. کنارش یک راه ثابت برای جذب مشتری لازم دارید." },
       { label: "شبکه‌های اجتماعی (اینستاگرام، تلگرام و...)", points: 15, feedback: "شروع خوبی است. فقط اگر جایی برای گرفتن شماره یا ثبت سفارش نداشته باشید، خیلی از این آدم‌ها را از دست می‌دهید." },
@@ -322,6 +322,7 @@ export const EVALUATION_QUESTIONS: Question[] = [
   },
   {
     id: "q2",
+    area: "ثبت اطلاعات مشتری",
     question: "اطلاعات مشتریان خود را کجا نگه می‌دارید؟",
     options: [
       { label: "در ذهنم یا روی کاغذ و دفتر", points: 3, feedback: "اطلاعاتی که در ذهن یا روی کاغذ است گم می‌شود. با یک فهرست ساده هم می‌شود مشتری قبلی را دوباره برگرداند." },
@@ -332,16 +333,18 @@ export const EVALUATION_QUESTIONS: Question[] = [
   },
   {
     id: "q3",
+    area: "دیده شدن در گوگل و نقشه‌ها",
     question: "کسب‌وکار شما در گوگل و نقشه‌ها (نشان، بلد، گوگل‌مپ) پیدا می‌شود؟",
     options: [
       { label: "نه، در هیچ‌کدام نیستم", points: 2, feedback: "بیشتر مردم قبل از خرید جست‌وجو می‌کنند. وقتی آنجا نباشید، سراغ رقیب می‌روند." },
-      { label: "روی نقشه‌ها هستم ولی اطلاعاتم کامل یا به‌روز نیست", points: 10, feedback: "اطلاعات ناقص روی نقشه مشتری را مردد می‌کند. ساعت کاری، شماره و چند عکس درست را اضافه کنید." },
+      { label: "روی نقشه‌ها هستم، ولی اطلاعاتم کامل یا به‌روز نیست", points: 10, feedback: "اطلاعات ناقص روی نقشه مشتری را مردد می‌کند. ساعت کاری، شماره و چند عکس درست را اضافه کنید." },
       { label: "سایت دارم ولی در نتایج گوگل پایین هستم", points: 16, feedback: "سایت داشتن قدم اول است. بالا آمدن در گوگل چند ماه طول می‌کشد، پس هرچه زودتر شروع کنید بهتر است." },
-      { label: "سایت دارم و در صفحه اول گوگل هستم", points: 25, feedback: "جای خوبی هستید. حالا روی این تمرکز کنید که بازدیدکننده‌ها بیشتر به مشتری تبدیل شوند." },
+      { label: "سایت دارم و در صفحه اول گوگل و نقشه‌ها دیده می‌شوم", points: 25, feedback: "جای خوبی هستید. حالا روی این تمرکز کنید که بازدیدکننده‌ها بیشتر به مشتری تبدیل شوند." },
     ],
   },
   {
     id: "q4",
+    area: "وضعیت فروش",
     question: "فروش و درآمد شما چه وضعیتی دارد؟",
     options: [
       { label: "نامنظم است، ماه‌های خوب و بد زیاد داریم", points: 5, feedback: "نوسان زیاد معمولاً یعنی مسیر فروش مشخص نیست. وقتی معلوم باشد مشتری از تماس اول تا خرید چه مسیری می‌رود، درآمد قابل پیش‌بینی‌تر می‌شود." },
@@ -352,16 +355,18 @@ export const EVALUATION_QUESTIONS: Question[] = [
   },
   {
     id: "q5",
-    question: "در حال حاضر چه ابزار دیجیتالی برای کسب‌وکارتان استفاده می‌کنید؟",
+    area: "مسیر سفارش و پرداخت",
+    question: "مشتری چطور سفارش می‌دهد و پول را چطور می‌پردازد؟",
     options: [
-      { label: "هیچ ابزار دیجیتالی ندارم", points: 2, feedback: "از صفر شروع کردن یعنی می‌شود از اول درست ساخت. با ابزارهای ساده و ارزان می‌شود زود شروع کرد." },
-      { label: "فقط شبکه اجتماعی (اینستاگرام / تلگرام)", points: 12, feedback: "بدون سایت، مشتری جای مطمئنی برای خرید و اعتماد ندارد. یک سایت ساده هم کمک زیادی می‌کند." },
-      { label: "سایت دارم + شبکه اجتماعی", points: 20, feedback: "ترکیب خوبی است. حالا این دو را با تبلیغات یا سئو به هم وصل کنید." },
-      { label: "سایت + CRM + تبلیغات آنلاین", points: 28, feedback: "ابزارهای خوبی دارید. حالا ببینید هرکدام دقیقاً چقدر فروش می‌آورد." },
+      { label: "فقط حضوری یا تلفنی", points: 3, feedback: "سفارش تلفنی جا برای اشتباه و فراموشی می‌گذارد. یک فرم سفارش ساده، هم دقیق‌تر است هم وقت کمتری می‌گیرد." },
+      { label: "در دایرکت اینستاگرام یا واتساپ سفارش می‌دهد", points: 12, feedback: "سفارش در پیام‌رسان راحت است، ولی پیگیری و ثبتش سخت می‌شود. یک فرم یا سایت ساده این کار را درست می‌کند." },
+      { label: "در سایت سفارش می‌دهد، ولی پرداخت آنلاین ندارد", points: 20, feedback: "سفارش در سایت خوب است. پرداخت آنلاین کار مشتری را راحت می‌کند و سفارش‌های نیمه‌کاره را کم می‌کند." },
+      { label: "در سایت سفارش می‌دهد و پرداخت آنلاین دارد", points: 28, feedback: "مسیر خرید کامل است. حالا بشمارید چند نفر سفارش را نیمه‌کاره رها می‌کنند و چرا." },
     ],
   },
   {
     id: "q6",
+    area: "هویت بصری",
     question: "هویت بصری کسب‌وکار شما چه وضعیتی دارد؟",
     options: [
       { label: "لوگو یا طراحی خاصی ندارم", points: 3, feedback: "مشتری از همان نگاه اول قضاوت می‌کند. یک ظاهر ساده و یکدست، برداشت اول را عوض می‌کند." },
@@ -372,6 +377,7 @@ export const EVALUATION_QUESTIONS: Question[] = [
   },
   {
     id: "q7",
+    area: "بازگشت مشتری",
     question: "چقدر از مشتریانی که یک‌بار از شما خرید کرده‌اند، دوباره برمی‌گردند؟",
     options: [
       { label: "خیلی کم؛ بیشتر دنبال مشتری جدید هستم", points: 4, feedback: "برگرداندن مشتری قبلی معمولاً از جذب مشتری تازه ارزان‌تر است. یک پیام ساده بعد از خرید شروع خوبی است." },
@@ -382,6 +388,7 @@ export const EVALUATION_QUESTIONS: Question[] = [
   },
   {
     id: "q8",
+    area: "شناخت بازار و رقبا",
     question: "چقدر از رقبای خود و بازار آگاه هستید؟",
     options: [
       { label: "خیلی کم، زیاد پیگیر رقبا نیستم", points: 4, feedback: "وقتی رقبا را دنبال نمی‌کنید، ممکن است فرصت‌ها را از دست بدهید. ماهی یک بار نگاه کردن هم کافی است." },
@@ -392,6 +399,7 @@ export const EVALUATION_QUESTIONS: Question[] = [
   },
   {
     id: "q9",
+    area: "محتوا",
     question: "محتوای شما در فضای دیجیتال چه وضعیتی دارد؟",
     options: [
       { label: "هیچ محتوایی تولید نمی‌کنم", points: 2, feedback: "مشتری قبل از خرید دنبال اطلاعات می‌گردد. اگر چیزی از شما پیدا نکند، چیزی که می‌بیند مال رقیب است." },
@@ -402,6 +410,7 @@ export const EVALUATION_QUESTIONS: Question[] = [
   },
   {
     id: "q10",
+    area: "فرآیند فروش",
     question: "فرآیند فروش شما چگونه است؟",
     options: [
       { label: "مشتری می‌آید، می‌خرد یا نمی‌خرد، هیچ فرآیند خاصی ندارم", points: 3, feedback: "فروش بدون روند مشخص یعنی وابستگی به شانس. یک متن ساده برای گفت‌وگوی فروش شروع خوبی است." },
@@ -412,6 +421,7 @@ export const EVALUATION_QUESTIONS: Question[] = [
   },
   {
     id: "q11",
+    area: "برنامه رشد",
     question: "برای رشد کسب‌وکارتان برنامه مشخصی دارید؟",
     options: [
       { label: "نه، روزانه پیش می‌روم و می‌بینم چه می‌شود", points: 3, feedback: "بدون برنامه انرژی پخش می‌شود. حتی یک هدف ساده برای سه ماه آینده خیلی فرق می‌کند." },
@@ -423,6 +433,7 @@ export const EVALUATION_QUESTIONS: Question[] = [
   {
     // Budget sorts leads; it is never reported as a "weak area". Toman ranges set آبان ۱۴۰۵: review every ~6 months.
     id: "q12",
+    area: "بودجه",
     budget: true,
     question: "ماهانه حدوداً چقدر برای تبلیغات و رشد کسب‌وکارتان خرج می‌کنید؟",
     options: [

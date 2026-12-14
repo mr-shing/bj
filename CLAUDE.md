@@ -4,29 +4,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Persian-language (RTL) one-page site for Behzad Jamshidi, live at https://behzadjamshidi.ir. Vite + React 19 + TypeScript, plain CSS (no Tailwind), and a three.js particle scene. The page is prerendered to static HTML at build time and hydrated in the browser.
+Persian-language (RTL) one-page site for Behzad Jamshidi, live at https://behzadjamshidi.ir. Vite + React 19 + TypeScript, plain CSS (no Tailwind), and a three.js particle scene. `server.js` renders every page from the saved articles and the browser hydrates it.
 
 Commits from before the Vite rewrite are an older, unrelated Next.js version of the site.
 
 ## Commands
 
 ```bash
-npm run dev      # Vite dev server on 0.0.0.0:3000 (no prerender; renders client-side)
-npm run build    # client build + SSR build + prerender into dist/
+npm run dev      # Vite dev server on 0.0.0.0:3000 (no server render; renders client-side)
+npm run build    # client build + SSR build (dist/ and .ssr/)
 npm start        # production server: server.js serves dist/ on 127.0.0.1:3001
 npm run lint     # tsc --noEmit (type check only; no ESLint, no tests)
 ```
 
-- **`npm run build` writes `dist/`, which the live site serves.** To test a build without publishing it, set `OUT_DIR`: `OUT_DIR=/tmp/somewhere npm run build`. Then serve it with `PORT=3107 DIST_DIR=/tmp/somewhere node server.js`.
-- Build pipeline: `vite build`, then `vite build --ssr src/entry-server.tsx --outDir .ssr`, then `scripts/prerender.mjs`. The prerender script injects `render()` output into `<div id="root"></div>` and `structuredData()` JSON-LD at `<!--structured-data-->` in `index.html`, then deletes `.ssr/`.
+- **`npm run build` writes `dist/` and `.ssr/`, which the live site serves.** To test a build without publishing it, set `OUT_DIR`: `OUT_DIR=/tmp/somewhere npm run build`. Then serve it with `PORT=3107 DIST_DIR=/tmp/somewhere node server.js` (keep `.ssr/` on the server too).
+- Build pipeline: `vite build`, then `vite build --ssr src/entry-server.tsx --outDir .ssr`. `server.js` loads `.ssr/entry-server.js` and calls `renderPage(template, route)`: it swaps the head tags in the built `index.html`, puts the React markup in `<div id="root"></div>`, the JSON-LD at `<!--structured-data-->` and the article list in `#articles-data`. Pages are cached until the article list changes.
 
 ## Production / deploy
 
 - The pm2 process `bj` runs `/var/www/bj/server.js`. nginx (`/etc/nginx/sites-enabled/behzadjamshidi.ir.conf`) terminates TLS behind Cloudflare and proxies to `localhost:3001`.
 - `server.js` reads `dist/` on every request, so a build publishes content immediately. Restart with `pm2 restart bj` only after editing `server.js`.
 - **CSP:** `script-src 'self'` plus a SHA-256 hash of the inline `<script>` in `index.html`. `server.js` computes the hash from the built `index.html` and recomputes it whenever that file's mtime changes. No external origins are allowed at all; fonts and images are self-hosted. Any new external resource must be added to the CSP in `server.js`.
-- **Cloudflare must not rewrite the HTML.** Its email obfuscation once replaced the email address in the prerendered markup, which breaks hydration. HTML is served with `Cache-Control: no-cache, no-transform`, and the prerender wraps `#root` in `<!--email_off-->…<!--email_on-->`. Keep both.
-- Only GET/HEAD are allowed. `/` serves the prerendered page; `/roshd` redirects to the growth check (Instagram link) and `/e` logs an event (see Counting visits); any other unknown path returns 404 with the same page. After deploying a `server.js` change, run `pm2 restart bj`. `/assets/*` is cached immutably and `/fonts/*` for 30 days.
+- **Cloudflare must not rewrite the HTML.** Its email obfuscation once replaced the email address in the rendered markup, which breaks hydration. HTML is served with `Cache-Control: no-cache, no-transform`, and `renderPage()` wraps `#root` in `<!--email_off-->…<!--email_on-->`. Keep both.
+- Only GET/HEAD are allowed. Pages are rendered on request and cached until the article list changes; `/` serves the home page; `/roshd` redirects to the growth check (Instagram link) and `/e` logs an event (see Counting visits); any other unknown path returns 404 with the same page. After deploying a `server.js` change, run `pm2 restart bj`. `/assets/*` is cached immutably and `/fonts/*` for 30 days.
 - Headless test helpers that use `eval` (e.g. Playwright's `waitForFunction`) are blocked by the CSP. Poll with `page.evaluate` instead.
 
 ## Architecture
@@ -47,7 +47,7 @@ npm run lint     # tsc --noEmit (type check only; no ESLint, no tests)
 1. The inline script in `index.html` runs before first paint. It sets `data-theme` (saved choice, else the system setting) and adds `.js`. If the app hasn't added `.ready` after 6 s, it removes `.js` so the page shows anyway. (There is no loader screen any more; text is never hidden while three.js loads.)
 2. `App` mounts and adds `.ready` and `.in`. The hero headline, lead and buttons are **not** gated on this (they are the largest paint; hiding them until hydration cost about 2.5 s of LCP on a slow phone). Only the logo marquee and `[data-reveal]` elements fade in.
 3. `src/scene/scene.ts` is a lazy chunk (three.js), started once the page is idle. It fires `bj:ready` once its shapes are built and listens for `bj:theme` from the theme toggle. With `saveData` or no WebGL, the stage gets `.static` (a CSS gradient) instead. (Its old loader path, `fromLogo`, is unused.)
-- CSS hides elements behind `.js` only (the marquee, `[data-reveal]`), so the prerendered page is fully visible without JavaScript.
+- CSS hides elements behind `.js` only (the marquee, `[data-reveal]`), so the rendered page is fully visible without JavaScript.
 
 **3D scene (`src/scene/scene.ts`).** One `THREE.Points` cloud morphs between shapes stored as rows of a float `DataTexture`: cloud, logo, power, funnel, bars, globe, stairs, question mark. The vertex shader `texelFetch`es the from/to shapes and mixes them. Which shape and camera pose apply depends on the `[data-scene]` section at mid-viewport (`SECTION_SHAPE` and `KF`). Adding or reordering a section means updating those maps. The hero shows the power symbol from the mark (`POWER`) in particles only, like every other shape; the bar's particles take the accent colour. (A glossy three.js mesh version was tried and dropped; there are no lit meshes or environment map any more.) The experience stairs sit in the empty right column under the sticky heading; the training and about sections use the calm cloud so nothing sits behind their cards. The logo shape is sampled from an inline SVG of the mark (its red power line becomes the glowing particles); «؟» is drawn with the Estedad font at runtime. Particle count and frame rate drop on touch and low-memory devices. Appending `?test` to the URL lifts the per-frame time cap so headless screenshots (a few fps under software GL) settle.
 

@@ -51,6 +51,8 @@ export interface Option {
 
 export interface Question {
   id: string;
+  /** Short name of the area, used in the result and the message. */
+  area: string;
   question: string;
   options: Option[];
   /** Sorts leads by budget: included in the result message, never shown as a weak area. */
@@ -95,4 +97,4 @@ export type IconName =
   | 'sun' | 'moon' | 'arrow' | 'refresh' | 'instagram' | 'linkedin' | 'sms'
   | 'user' | 'users' | 'cap' | 'pulse' | 'pen' | 'database' | 'compass' | 'power' | 'target'
   | 'calendar' | 'clipboard' | 'file' | 'clock' | 'briefcase' | 'layers' | 'presentation'
-  | 'mail' | 'bubble' | 'bubbles' | 'x' | 'pin';
+  | 'mail' | 'bubble' | 'bubbles' | 'bale' | 'rubika' | 'whatsapp' | 'x' | 'pin' | 'search';

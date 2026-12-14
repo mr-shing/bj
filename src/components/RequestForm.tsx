@@ -1,21 +1,32 @@
-import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from "react";
-import { REQUEST_TYPES, TRAINING_TOPICS, sms, whatsapp } from "../data";
+import { useEffect, useState, type FormEvent } from "react";
+import { REQUEST_TYPES, TRAINING_TOPICS } from "../data";
 import { source, track } from "../track";
 import Icon from "./Icon";
 
 const MODES = ["حضوری", "آنلاین", "فرقی ندارد"];
-const SOURCE_NOTE: Record<string, string> = { ig: "از اینستاگرام" };
-
-// Builds a ready-to-send message from a few choices; sending happens in the visitor's own app.
+// Phone digits only: Persian/Arabic digits and spaces become plain numbers.
+const digits = (v: string) =>
+  v
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/\D/g, "");
+// Sends one request to /api/request; it shows up in the admin panel.
 export default function RequestForm({ idPrefix = "req", initialType = "" }: { idPrefix?: string; initialType?: string }) {
   const [type, setType] = useState(initialType);
   const [topic, setTopic] = useState("");
   const [name, setName] = useState("");
   const [biz, setBiz] = useState("");
+  // The phone is required, the email is not; they are sent and shown as two fields.
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  // Hidden from people; a bot that fills it gets its request dropped (server side).
+  const [website, setWebsite] = useState("");
   const [mode, setMode] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [sendError, setSendError] = useState("");
   const [src, setSrc] = useState("");
 
   // Client-only: the source tag must not change the server-rendered markup.
@@ -32,53 +43,85 @@ export default function RequestForm({ idPrefix = "req", initialType = "" }: { id
   }, []);
 
   const current = REQUEST_TYPES.find((t) => t.id === type);
-  const message = useMemo(() => {
-    const lines = [
-      "سلام آقای جمشیدی،",
-      current ? `درخواست: ${current.label}` : "",
-      current?.training && topic ? `موضوع آموزش: ${topic}` : "",
-      name.trim() ? `نام: ${name.trim()}` : "",
-      biz.trim() ? `کسب‌وکار: ${biz.trim()}` : "",
-      mode ? `ترجیح جلسه: ${mode}` : "",
-      note.trim() ? `توضیح: ${note.trim()}` : "",
-      SOURCE_NOTE[src] ? `(${SOURCE_NOTE[src]})` : "",
-    ];
-    return lines.filter(Boolean).join("\n");
-  }, [current, topic, name, biz, mode, note, src]);
 
   const check = () => {
     if (!type) return "نوع درخواست را انتخاب کنید.";
     if (!name.trim()) return "نامتان را بنویسید.";
+    if (digits(phone).length < 10) return "شماره تماس را کامل بنویسید.";
+    if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return "ایمیل درست نیست.";
     return "";
   };
   // Once an error is showing, re-check as the visitor fixes it.
-  useEffect(() => { if (error) setError(check()); }, [type, name]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (error) setError(check()); }, [type, name, phone, email]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const guard = (channel: string) => (e: MouseEvent) => {
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
     const problem = check();
     setError(problem);
-    if (problem) {
-      e.preventDefault();
-      return;
-    }
-    track("cta", { c: channel, p: `form-${type}` });
-  };
-  const copy = async () => {
-    const problem = check();
-    setError(problem);
-    if (problem) return;
-    track("cta", { c: "copy", p: `form-${type}` });
+    if (problem || sending) return;
+    setSending(true);
+    setSendError("");
     try {
-      await navigator.clipboard.writeText(message);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch { /* clipboard blocked: the send buttons still carry the text */ }
+      const res = await fetch("/api/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, typeLabel: current?.label || "", topic, name, biz, phone: digits(phone), email: email.trim(), mode, note, src, website }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      track("cta", { c: "email", p: `form-${type}` });
+      setSent(true);
+    } catch {
+      setSendError("ثبت نشد. دوباره تلاش کنید.");
+    } finally {
+      setSending(false);
+    }
   };
-  const onSubmit = (e: FormEvent) => e.preventDefault();
 
   return (
     <form className="request glass" id={idPrefix === "req" ? "request" : `${idPrefix}-request`} onSubmit={onSubmit} noValidate aria-labelledby={`${idPrefix}-request-title`}>
       <h3 id={`${idPrefix}-request-title`}>{idPrefix === "req" ? "فرم درخواست" : "درخواست مشاوره"}</h3>
+      <div className="row">
+        <label className="field">
+          <span>نام و نام خانوادگی</span>
+          <input id={`${idPrefix}-name`} type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+        </label>
+        <label className="field">
+          <span>نام کسب‌وکار <small>(اختیاری)</small></span>
+          <input id={`${idPrefix}-biz`} type="text" autoComplete="organization" value={biz} onChange={(e) => setBiz(e.target.value)} />
+        </label>
+      </div>
+      <label className="hp" aria-hidden="true">
+        <span>Website</span>
+        <input type="text" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+      </label>
+      <div className="row">
+        <label className="field">
+          <span>شماره تماس <small>(برای پاسخ)</small></span>
+          <input
+            id={`${idPrefix}-phone`}
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            dir="ltr"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="۰۹۱۲۳۴۵۶۷۸۹"
+            required
+          />
+        </label>
+        <label className="field">
+          <span>ایمیل <small>(اختیاری)</small></span>
+          <input
+            id={`${idPrefix}-email`}
+            type="email"
+            autoComplete="email"
+            dir="ltr"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+          />
+        </label>
+      </div>
       <fieldset>
         <legend>درخواست شما درباره چیست؟</legend>
         <div className="choices">
@@ -101,16 +144,6 @@ export default function RequestForm({ idPrefix = "req", initialType = "" }: { id
           </select>
         </label>
       )}
-      <div className="row">
-        <label className="field">
-          <span>نام و نام خانوادگی</span>
-          <input id={`${idPrefix}-name`} type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
-        </label>
-        <label className="field">
-          <span>نام کسب‌وکار <small>(اختیاری)</small></span>
-          <input id={`${idPrefix}-biz`} type="text" autoComplete="organization" value={biz} onChange={(e) => setBiz(e.target.value)} />
-        </label>
-      </div>
       <fieldset>
         <legend>جلسه را چطور ترجیح می‌دهید؟</legend>
         <div className="pills">
@@ -127,18 +160,14 @@ export default function RequestForm({ idPrefix = "req", initialType = "" }: { id
         <textarea id={`${idPrefix}-note`} rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="در یکی دو جمله بگویید چه می‌فروشید و کجا گیر کرده‌اید." />
       </label>
       <p className="err" role="alert">{error}</p>
+      <p className="form-note" role="status" aria-live="polite">
+        {sent ? "درخواست شما ثبت شد و به زودی با شما تماس می‌گیریم." : sendError}
+      </p>
       <div className="ctas">
-        <a className="btn hot" href={whatsapp(message)} target="_blank" rel="noopener" data-tagged="1" onClick={guard("wa")}>
-          <Icon name="chat" />ارسال در واتساپ
-        </a>
-        <a className="btn" href={sms(message)} data-tagged="1" onClick={guard("sms")}>
-          <Icon name="sms" />ارسال با پیامک
-        </a>
-        <button className="btn ghost" type="button" onClick={copy} aria-live="polite">
-          <Icon name="copy" />{copied ? "کپی شد" : "کپی متن"}
+        <button className="btn hot" type="submit" disabled={sending}>
+          <Icon name="mail" />{sending ? "در حال ارسال…" : "ارسال درخواست"}
         </button>
       </div>
-      <p className="form-note">چیزی روی سایت ذخیره نمی‌شود؛ پیام از پیام‌رسان خودتان فرستاده می‌شود.</p>
     </form>
   );
 }

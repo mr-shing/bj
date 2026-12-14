@@ -1,4 +1,4 @@
-import { CHECK, CLIENTS, HERO, whatsapp } from "../data";
+import { CHECK, CLIENTS, HERO } from "../data";
 import Icon from "./Icon";
 
 export default function Hero() {
@@ -23,10 +23,6 @@ export default function Hero() {
             </a>
             <a className="btn" href="#check" data-track="check:hero">{CHECK.name}</a>
           </div>
-          <p className="cta-note">
-            یک ساعت، رایگان، حضوری یا آنلاین. یا مستقیم{" "}
-            <a href={whatsapp()} target="_blank" rel="noopener" data-track="wa:hero">در واتساپ پیام بدهید</a>.
-          </p>
         </div>
         <div className="marquee">
           <span>سابقه کار و همکاری با</span>

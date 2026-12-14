@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { PERSON } from "../data";
 import type { IconName } from "../types";
-import Channels from "./Channels";
 import Eyebrow from "./Eyebrow";
 import Icon from "./Icon";
 import RequestForm from "./RequestForm";
@@ -35,8 +34,6 @@ export default function Contact() {
           <h2 id="contact-title" data-reveal>از یک پیام شروع کنیم</h2>
           <p className="lead" data-reveal>بگویید چه می‌فروشید و کجا گیر کرده‌اید؛ برای مشاوره، جلسه کلینیکی یا آموزش.</p>
           <RequestForm />
-          <p className="or">یا مستقیم پیام بدهید:</p>
-          <Channels place="contact" iconOnly />
         </div>
         <div className="direct">
           <CopyRow icon="phone" label="تلفن" display={PERSON.phoneDisplay} value={PERSON.phone} />

@@ -12,7 +12,7 @@ export default function Work() {
         <div className="head">
           <Eyebrow>شروع همکاری</Eyebrow>
           <h2 id="work-title" data-reveal>همکاری از کجا شروع می‌شود؟</h2>
-          <p className="lead" data-reveal>دو قدم اول رایگان است. تا عددها را با هم نبینیم، پیشنهادی نمی‌دهم.</p>
+          <p className="lead" data-reveal>دو قدم اول رایگان است. اول با هم حرف می‌زنیم، بعد عددها را کنار هم می‌گذاریم و تازه آن وقت پیشنهاد مشخص می‌دهم.</p>
         </div>
         <ol className="flow">
           {WORK_STEPS.map((s, i) => (

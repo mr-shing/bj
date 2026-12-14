@@ -1,13 +1,13 @@
 # AGENTS.md
 
-Persian (RTL) one-page site at https://behzadjamshidi.ir. Vite + React 19 + TypeScript, plain CSS, three.js particle scene. Prerendered to static HTML and hydrated client-side. `dist/` is what production serves.
+Persian (RTL) one-page site at https://behzadjamshidi.ir. Vite + React 19 + TypeScript, plain CSS, three.js particle scene. `server.js` renders every page from the saved articles; the browser hydrates it. `dist/` and `.ssr/` are what production serves.
 
 ## Commands
 
 ```
 npm install
 npm run dev      # Vite dev server on 0.0.0.0:3000, client-side only, no prerender
-npm run build    # vite build -> vite build --ssr -> scripts/prerender.mjs (writes dist/)
+npm run build    # vite build -> vite build --ssr (writes dist/ and .ssr/)
 npm start        # NODE_ENV=production node server.js, serves dist/ on 127.0.0.1:3001
 npm run preview  # vite preview
 npm run lint     # tsc --noEmit (typecheck only; no ESLint, no tests)
@@ -15,7 +15,7 @@ npm run stats    # prints current-month event log summary; npm run stats -- 2026
 npm run clean    # rm -rf dist .ssr
 ```
 
-- Build order matters: `vite build`, then SSR build into `.ssr`, then `scripts/prerender.mjs` injects rendered HTML into `<div id="root"></div>` and JSON-LD at `<!--structured-data-->`, then deletes `.ssr/`. Run all three via `npm run build`.
+- Build order matters: `vite build`, then `vite build --ssr` into `.ssr`. Both are needed and both live on the server: `dist/` has the client build and `index.html` shell, `.ssr/entry-server.js` renders the pages (`renderPage`). Without `.ssr` the server stops at start with a message.
 - `OUT_DIR=/tmp/out npm run build` writes the test build elsewhere; serve with `PORT=3107 DIST_DIR=/tmp/out node server.js`.
 - TypeScript: `allowImportingTsExtensions: true`, `moduleDetection: force`, `noEmit`. `tsconfig` includes only `src` and `vite.config.ts`.
 
@@ -23,9 +23,9 @@ npm run clean    # rm -rf dist .ssr
 
 - pm2 process `bj` runs `/var/www/bj/server.js`; nginx terminates TLS behind Cloudflare and proxies to localhost:3001. `server.js` reads `dist/` on every request, so a build publishes immediately. Restart (`pm2 restart bj`) only after editing `server.js`.
 - `server.js` env: `DIST_DIR`, `PORT`, `HOST`, `LOG_DIR` (defaults `./dist`, `127.0.0.1:3001`, `./logs`).
-- Only GET/HEAD allowed. `/` serves the prerendered page; `/roshd` redirects to `/?src=ig#check`; `/e?n=…` logs one JSON line to `logs/events-YYYY-MM.jsonl` (600/min global cap, no cookies/IPs); anything else returns 404 with the page. `/assets/*` cached 1y immutable, `/fonts/*` 30d, HTML `no-cache, no-transform`.
+- Only GET/HEAD allowed. Pages are rendered on request and cached until the article list changes; `/roshd` redirects to `/?src=ig#check`; `/e?n=…` logs one JSON line to `logs/events-YYYY-MM.jsonl` (600/min global cap, no cookies/IPs); anything else returns 404 with the page. `/assets/*` cached 1y immutable, `/fonts/*` 30d, HTML `no-cache, no-transform`.
 - **CSP:** `script-src 'self'` plus a SHA-256 hash of the inline `<script>` in built `index.html`, recomputed on mtime change. **No external origins at all** — fonts and images are self-hosted. Any new external resource must be added to the CSP in `server.js`.
-- **Cloudflare must not rewrite the HTML** (its email obfuscation once broke hydration). HTML is served `Cache-Control: no-cache, no-transform`; prerender wraps `#root` in `<!--email_off-->…<!--email_on-->`. Keep both.
+- **Cloudflare must not rewrite the HTML** (its email obfuscation once broke hydration). HTML is served `Cache-Control: no-cache, no-transform`; `renderPage()` wraps `#root` in `<!--email_off-->…<!--email_on-->`. Keep both.
 - Headless helpers using `eval` (e.g. Playwright `waitForFunction`) are blocked by CSP. Poll with `page.evaluate` instead.
 - `public/robots.txt` and `public/sitemap.xml` are copied as-is; bump `<lastmod>` in sitemap when content changes.
 

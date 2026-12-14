@@ -28,7 +28,7 @@ const KF = {
     about:      { x: 0,    y: 0,    z: -2, s: 0.8,  rz: 0,    spin: 0.6, mesh: 0, camY: 0,   dist: 15 },
     experience: { x: 5.2,  y: -2.2, z: -1, s: 0.6,  rz: 0,    spin: 0.15, mesh: 0, camY: 0,  dist: 15 },
     check:      { x: -4.7, y: 0,    z: -1, s: 0.85, rz: 0,    spin: 0,   mesh: 0, camY: 0,   dist: 15 },
-    work:       { x: 4.2,  y: 0.4,  z: -3, s: 0.8,  rz: 0,    spin: 0,   mesh: 0, camY: 0,   dist: 15 },
+    work:       { x: -4.6, y: 2.4,  z: -3, s: 0.72, rz: 0,    spin: 0,   mesh: 0, camY: 0,   dist: 15 },
     contact:    { x: -3.6, y: 0.3,  z: 0,  s: 0.95, rz: 0,    spin: 0,   mesh: 0, camY: 0,   dist: 15 },
   },
   mobile: {

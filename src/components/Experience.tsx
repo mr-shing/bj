@@ -8,7 +8,7 @@ export default function Experience() {
         <div className="head">
           <Eyebrow>سوابق</Eyebrow>
           <h2 id="experience-title" data-reveal>مسیر کاری</h2>
-          <p className="lead" data-reveal>از پشتیبانی فنی تا مدیرعاملی یک شرکت پرداخت. روی هر مورد بزنید تا جزئیاتش را ببینید.</p>
+          <p className="lead" data-reveal>هر جای این مسیر که بایستید، یک قدم تازه کافی است تا کار بزرگ‌تری شروع شود. روی هر مورد بزنید تا جزئیاتش را ببینید.</p>
         </div>
         <ol className="tl">
           {EXPERIENCES.map((x) => (

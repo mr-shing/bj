@@ -6,13 +6,15 @@ const fa = (n: number) => n.toLocaleString("fa-IR", { useGrouping: false });
 // Copyright year in the Persian calendar, fixed at build time (prerendered), so server and browser agree.
 const YEAR = fa(Number(new Intl.DateTimeFormat("en-US-u-ca-persian", { year: "numeric" }).format(new Date()).replace(/\D/g, "")));
 
+// Paths start with "/" so the footer links also work on article pages.
 const QUICK = [
-  { href: "#services", label: "خدمات" },
-  { href: "#check", label: CHECK.short },
-  { href: "#training", label: "آموزش" },
-  { href: "#about", label: "درباره من" },
-  { href: "#experience", label: "سوابق" },
-  { href: "#work", label: "شروع همکاری" },
+  { href: "/#services", label: "خدمات" },
+  { href: "/#check", label: CHECK.short },
+  { href: "/#training", label: "آموزش" },
+  { href: "/articles", label: "مقالات آموزشی" },
+  { href: "/#about", label: "درباره من" },
+  { href: "/#experience", label: "سوابق" },
+  { href: "/#work", label: "شروع همکاری" },
 ];
 
 export default function Footer() {
@@ -25,7 +27,7 @@ export default function Footer() {
             <img className="lockup on-light" src="/brand/lockup.svg" alt={`${PERSON.name}، behzad jamshidi`} width={220} height={79} loading="lazy" decoding="async" />
             <img className="lockup on-dark" src="/brand/lockup-dark.svg" alt="" width={220} height={79} loading="lazy" decoding="async" />
             <p>{PERSON.role}؛ {PERSON.city}</p>
-            <Channels place="footer" compact only={["ig", "in", "tg", "bale", "rubika", "mail"]} />
+            <Channels place="footer" compact only={["ig", "in", "tg", "wa", "bale", "rubika"]} />
           </div>
           <nav aria-label="دسترسی سریع">
             <h3>دسترسی سریع</h3>
@@ -33,7 +35,7 @@ export default function Footer() {
           </nav>
           <nav aria-label="خدمات">
             <h3>خدمات</h3>
-            <ul>{SERVICES.map((s) => <li key={s.id}><a href={`#service-${s.id}`}>{s.title}</a></li>)}</ul>
+            <ul>{SERVICES.map((s) => <li key={s.id}><a href={`/#service-${s.id}`}>{s.title}</a></li>)}</ul>
           </nav>
           <div className="foot-contact">
             <h3>تماس</h3>
@@ -46,13 +48,13 @@ export default function Footer() {
         </div>
         <div className="wrap foot-bottom">
           <p>© <span suppressHydrationWarning>{YEAR}</span> {PERSON.name}. همه حقوق این سایت محفوظ است.</p>
-          <a href="#main">بازگشت به بالا ↑</a>
+          <a href="#top" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>بازگشت به بالا ↑</a>
         </div>
       </footer>
       <div className="mbar">
         <a className="btn" href={`tel:${PERSON.phone}`} data-track="tel:mbar"><Icon name="phone" />تماس</a>
         <a className="btn" href={sms()} data-track="sms:mbar"><Icon name="sms" />پیامک</a>
-        <a className="btn hot" href={whatsapp()} target="_blank" rel="noopener" data-track="wa:mbar"><Icon name="chat" />واتساپ</a>
+        <a className="btn hot" href={whatsapp()} target="_blank" rel="noopener" data-track="wa:mbar"><Icon name="whatsapp" />واتساپ</a>
       </div>
     </>
   );
