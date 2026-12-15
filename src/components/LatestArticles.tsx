@@ -24,7 +24,7 @@ export default function LatestArticles() {
           {LATEST.map((a) => {
             const cover = articleCover(a);
             return (
-              <li key={a.slug} data-reveal>
+              <li key={a.slug} className="glass" data-reveal>
                 <a href={articlePath(a.slug)}>
                   <span className={cover ? "latest-thumb has-img" : "latest-thumb"} aria-hidden="true">
                     {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <Icon name="power" />}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CHECK, EVALUATION_QUESTIONS as QUESTIONS, RESULT_TIERS } from "../data";
 import { track } from "../track";
+import { normalizePhone, validPhone } from "../validate";
 
 const fa = (n: number) => Math.round(n).toLocaleString("fa-IR");
 const RING = 97.4; // circumference of r=15.5
@@ -85,15 +86,12 @@ export default function Assessment() {
       setSendError("نامتان را بنویسید.");
       return;
     }
-    // Accepts Persian digits, spaces, dashes and a leading +.
-    const tel = phone
-      .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
-      .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
-      .replace(/[^\d+]/g, "");
-    if (tel.replace(/\D/g, "").length < 10) {
-      setSendError("شماره تلفن را کامل بنویسید.");
+    // Accepts Persian digits, spaces, dashes and a leading +98.
+    if (!validPhone(phone)) {
+      setSendError("شماره تلفن درست نیست. نمونه: ۰۹۱۲۳۴۵۶۷۸۹");
       return;
     }
+    const tel = normalizePhone(phone);
     setSending(true);
     setSendError("");
     try {

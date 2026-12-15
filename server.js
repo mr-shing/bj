@@ -25,8 +25,46 @@ try {
 
 // Panel data (users and form submissions) lives in one JSON file outside git.
 const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
-fs.mkdirSync(dataDir, {recursive: true});
+fs.mkdirSync(dataDir, {recursive: true, mode: 0o700});
+try { fs.chmodSync(dataDir, 0o700); } catch {}
 const storeFile = path.join(dataDir, 'panel.json');
+
+// ---------- keys: owner-only files in the data folder, or env vars ----------
+function secureFile(file) {
+  try { fs.chmodSync(file, 0o600); } catch {}
+}
+function readKey(file, envName) {
+  const env = process.env[envName];
+  if (env && /^[0-9a-f]{64}$/i.test(env)) return Buffer.from(env, 'hex');
+  try {
+    const v = fs.readFileSync(file, 'utf8').trim();
+    if (/^[0-9a-f]{64}$/i.test(v)) return Buffer.from(v, 'hex');
+  } catch {}
+  const key = crypto.randomBytes(32);
+  fs.writeFileSync(file, key.toString('hex') + '\n', {mode: 0o600});
+  secureFile(file);
+  return key;
+}
+// dataKey encrypts the form content; sessionSecret signs the login cookie. They are kept apart
+// from panel.json, so a leaked copy of panel.json holds neither the data nor the cookie key.
+const dataKey = readKey(path.join(dataDir, 'data.key'), 'DATA_KEY');
+const sessionSecret = readKey(path.join(dataDir, 'session.key'), 'SESSION_SECRET');
+
+function encryptText(text) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', dataKey, iv);
+  const out = Buffer.concat([c.update(text, 'utf8'), c.final()]);
+  return [iv, c.getAuthTag(), out].map((b) => b.toString('base64')).join('.');
+}
+function decryptText(packed) {
+  const parts = String(packed).split('.');
+  if (parts.length !== 3) throw new Error('bad_data');
+  const [iv, tag, data] = parts.map((p) => Buffer.from(p, 'base64'));
+  if (iv.length !== 12 || tag.length !== 16) throw new Error('bad_data');
+  const d = crypto.createDecipheriv('aes-256-gcm', dataKey, iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(data), d.final()]).toString('utf8');
+}
 
 function hashPass(password, salt = crypto.randomBytes(16).toString('hex')) {
   return {salt, hash: crypto.scryptSync(String(password), salt, 64).toString('hex')};
@@ -36,9 +74,24 @@ function sameText(a, b) {
   const y = Buffer.from(String(b));
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
+// Name, business, contact and the form content go into one encrypted field. Id, date, kind and
+// status stay readable so the panel can list and sort without the key.
+const PRIVATE_FIELDS = ['name', 'biz', 'contact', 'data'];
 function writeStore() {
+  const out = {
+    ...store,
+    submissions: store.submissions.map((s) => {
+      const open = {id: s.id, at: s.at, kind: s.kind, status: s.status};
+      if (s.enc) return {...open, enc: s.enc};
+      const priv = {};
+      for (const k of PRIVATE_FIELDS) if (s[k] !== undefined) priv[k] = s[k];
+      return {...open, enc: encryptText(JSON.stringify(priv))};
+    }),
+  };
+  delete out.secret;
   const tmp = `${storeFile}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify(out, null, 2), {mode: 0o600});
+  secureFile(tmp);
   fs.renameSync(tmp, storeFile);
 }
 let store;
@@ -47,16 +100,36 @@ try {
 } catch {}
 if (!store || !Array.isArray(store.users)) {
   const first = hashPass('admin');
-  store = {secret: crypto.randomBytes(32).toString('hex'), users: [], submissions: []};
-  store.users.push({username: 'admin', salt: first.salt, hash: first.hash, createdAt: new Date().toISOString()});
+  store = {users: [], submissions: [], revoked: {}};
+  store.users.push({username: 'admin', salt: first.salt, hash: first.hash, createdAt: new Date().toISOString(), role: 'admin', sv: 1});
   writeStore();
 }
-if (!store.secret) { store.secret = crypto.randomBytes(32).toString('hex'); writeStore(); }
+let needsWrite = Boolean(store.secret);
+delete store.secret;
+if (!store.revoked || typeof store.revoked !== 'object') store.revoked = {};
 if (!Array.isArray(store.submissions)) store.submissions = [];
 // Every submission starts as new (a request, or a growth check result).
 // Older entries without a status count as new too.
 const SUB_STATUS = ['new', 'following', 'reviewed'];
 for (const s of store.submissions) if (!SUB_STATUS.includes(s.status)) s.status = 'new';
+// Plain entries from before encryption are read into memory and written back encrypted.
+// An entry that cannot be decrypted stays untouched with its ciphertext.
+for (const s of store.submissions) {
+  if (!s.enc) { needsWrite = true; continue; }
+  try {
+    Object.assign(s, JSON.parse(decryptText(s.enc)));
+    delete s.enc;
+  } catch {
+    console.error(`panel: submission ${s.id} could not be decrypted with the current data key.`);
+  }
+}
+// Roles: the first user is the admin (the owner); other users edit articles and forms.
+for (const u of store.users) {
+  if (u.role !== 'admin' && u.role !== 'editor') u.role = u.username === store.users[0].username ? 'admin' : 'editor';
+  if (!u.sv) u.sv = 1;
+}
+if (!store.users.some((u) => u.role === 'admin')) store.users[0].role = 'admin';
+if (needsWrite) writeStore();
 
 // ---------- articles: the panel writes data/articles.json, the site renders from it ----------
 const articlesFile = path.join(dataDir, 'articles.json');
@@ -71,7 +144,8 @@ if (!Array.isArray(articles)) {
 }
 function writeArticles() {
   const tmp = `${articlesFile}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(articles, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify(articles, null, 2), {mode: 0o600});
+  secureFile(tmp);
   fs.renameSync(tmp, articlesFile);
 }
 const publishedArticles = () => articles.filter((a) => a.published !== false);
@@ -137,6 +211,8 @@ app.use((req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  // Browsers only use HSTS over HTTPS; set behind the TLS proxy as well.
+  if (isSecure(req)) res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
   next();
 });
 
@@ -147,6 +223,19 @@ const phoneDigits = (v, max = 24) =>
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .replace(/\D/g, '');
+// Iranian phone numbers: mobile (09xxxxxxxxx) or landline (0xx...). +98 and 0098 become a leading 0.
+const normalizePhone = (v, max = 24) => {
+  let d = phoneDigits(v, max);
+  if (d.startsWith('0098')) d = '0' + d.slice(4);
+  else if (d.startsWith('98') && d.length === 12) d = '0' + d.slice(2);
+  else if (d.startsWith('9') && d.length === 10) d = '0' + d;
+  return d;
+};
+const validPhone = (v) => /^09\d{9}$/.test(v) || /^0[1-8]\d{8,9}$/.test(v);
+// A plain email address: one @, a dotted domain and a letters-only ending.
+const validEmail = (v) =>
+  v.length <= 120 && !v.includes('..') &&
+  /^[A-Za-z0-9](?:[A-Za-z0-9._%+-]{0,62}[A-Za-z0-9])?@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/.test(v);
 
 // ---------- panel storage, sessions and routes (/login-panel) ----------
 
@@ -175,29 +264,52 @@ function cookie(req, name) {
   }
   return '';
 }
-const sign = (value) => crypto.createHmac('sha256', store.secret).update(value).digest('base64url');
+const sign = (value) => crypto.createHmac('sha256', sessionSecret).update(value).digest('base64url');
 const WEEK = 7 * 24 * 60 * 60;
-function makeToken(username) {
-  const payload = `${username}|${Date.now() + WEEK * 1000}`;
+// Token: username | expiry | session version | random id. The version goes up with a password
+// change and the id goes on the revoke list at logout, so an old cookie stops working at once.
+function makeToken(user) {
+  const payload = `${user.username}|${Date.now() + WEEK * 1000}|${user.sv || 1}|${crypto.randomBytes(8).toString('hex')}`;
   return `${Buffer.from(payload).toString('base64url')}.${sign(payload)}`;
 }
-function userFromRequest(req) {
+function tokenFromRequest(req) {
   const [b64, mac] = cookie(req, 'bjp').split('.');
   if (!b64 || !mac) return null;
-  const payload = Buffer.from(b64, 'base64url').toString('utf8');
+  let payload = '';
+  try { payload = Buffer.from(b64, 'base64url').toString('utf8'); } catch { return null; }
   if (!sameText(mac, sign(payload))) return null;
-  const [username, exp] = payload.split('|');
-  if (Number(exp) < Date.now()) return null;
-  return store.users.find((u) => u.username === username) || null;
+  const [username, exp, sv, jti] = payload.split('|');
+  if (!username || !jti || !(Number(exp) > Date.now())) return null;
+  if (store.revoked[jti]) return null;
+  return {username, exp: Number(exp), sv: Number(sv) || 1, jti};
 }
-function setSession(req, res, username) {
-  const secure = req.secure || req.get('x-forwarded-proto') === 'https' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `bjp=${makeToken(username)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${WEEK}${secure}`);
+function userFromRequest(req) {
+  const t = tokenFromRequest(req);
+  if (!t) return null;
+  const user = store.users.find((u) => u.username === t.username);
+  if (!user || (user.sv || 1) !== t.sv) return null;
+  return user;
+}
+function isSecure(req) {
+  return Boolean(req.secure) || req.get('x-forwarded-proto') === 'https';
+}
+function setSession(req, res, user) {
+  const secure = isSecure(req) ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `bjp=${makeToken(user)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${WEEK}${secure}`);
+}
+function clearSession(req, res) {
+  const secure = isSecure(req) ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `bjp=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`);
 }
 function requireUser(req, res, next) {
   const user = userFromRequest(req);
   if (!user) return res.status(401).json({error: 'unauthorized'});
   req.user = user;
+  next();
+}
+// Only an admin (the owner) creates or removes panel users.
+function requireAdmin(req, res, next) {
+  if (req.user.role !== 'admin') return res.status(403).json({error: 'forbidden'});
   next();
 }
 // Cookie-guarded POSTs also need a same-site Origin (blocks cross-site form posts).
@@ -225,8 +337,8 @@ app.post('/api/check', express.json({limit: '32kb'}), noStore, (req, res) => {
   const name = clean(body.name, 100);
   if (!name) return res.status(400).json({error: 'name_required'});
   // The form asks for the phone before it shows the result, so it always arrives here.
-  const phone = phoneDigits(body.phone);
-  if (phone.length < 10) return res.status(400).json({error: 'phone_required'});
+  const phone = normalizePhone(body.phone);
+  if (!validPhone(phone)) return res.status(400).json({error: 'invalid_phone'});
   const answers = (Array.isArray(body.answers) ? body.answers.slice(0, 20) : [])
     .map((a) => ({q: clean(a?.q, 200), a: clean(a?.a, 300)}))
     .filter((a) => a.q && a.a);
@@ -249,24 +361,33 @@ app.post('/api/panel/login', panelJson, noStore, sameOrigin, (req, res) => {
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (limited(`login:${req.ip || '?'}`, 10, 600_000)) return res.status(429).json({error: 'too_many_tries'});
   const user = store.users.find((u) => u.username === username);
-  if (!user || !password || !checkPassword(user, password)) return res.status(401).json({error: 'wrong_login'});
-  setSession(req, res, user.username);
-  res.json({ok: true, user: {username: user.username}});
+  // Hash even when the name does not exist, so response time does not show which names are valid.
+  const pass = hashPass(password || 'x', user ? user.salt : 'no-such-user-salt-000000000000');
+  if (!user || !password || !sameText(pass.hash, user.hash)) return res.status(401).json({error: 'wrong_login'});
+  setSession(req, res, user);
+  res.json({ok: true, user: {username: user.username, role: user.role}});
 });
 
+// Logout revokes this token on the server, so a copied cookie stops working too.
 app.post('/api/panel/logout', noStore, sameOrigin, (req, res) => {
-  const secure = req.secure || req.get('x-forwarded-proto') === 'https' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `bjp=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`);
+  const t = tokenFromRequest(req);
+  if (t) {
+    store.revoked[t.jti] = t.exp;
+    for (const [id, exp] of Object.entries(store.revoked)) if (Number(exp) < Date.now()) delete store.revoked[id];
+    writeStore();
+  }
+  clearSession(req, res);
   res.json({ok: true});
 });
 
 app.get('/api/panel/session', noStore, requireUser, (req, res) => {
-  res.json({user: {username: req.user.username}});
+  res.json({user: {username: req.user.username, role: req.user.role}});
 });
 
-app.get('/api/panel/data', noStore, requireUser, (_req, res) => {
+app.get('/api/panel/data', noStore, requireUser, (req, res) => {
   res.json({
-    users: store.users.map((u) => ({username: u.username, createdAt: u.createdAt})),
+    me: {username: req.user.username, role: req.user.role},
+    users: store.users.map((u) => ({username: u.username, createdAt: u.createdAt, role: u.role})),
     submissions: store.submissions.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))),
   });
 });
@@ -390,25 +511,52 @@ app.post('/api/panel/status', panelJson, noStore, sameOrigin, requireUser, (req,
   res.json({ok: true, status});
 });
 
-app.post('/api/panel/users', panelJson, noStore, sameOrigin, requireUser, (req, res) => {
-  const username = clean(req.body?.username, 32).toLowerCase();
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!/^[a-z0-9._-]{3,32}$/.test(username)) return res.status(400).json({error: 'bad_username'});
-  if (password.length < 6) return res.status(400).json({error: 'short_password'});
-  if (store.users.some((u) => u.username === username)) return res.status(409).json({error: 'username_taken'});
-  const pass = hashPass(password);
-  store.users.push({username, salt: pass.salt, hash: pass.hash, createdAt: new Date().toISOString()});
+// Deleting a form removes its personal data for good (for a privacy request, for example).
+app.delete('/api/panel/submissions/:id', noStore, sameOrigin, requireUser, (req, res) => {
+  const id = clean(req.params.id, 40);
+  const before = store.submissions.length;
+  store.submissions = store.submissions.filter((s) => s.id !== id);
+  if (store.submissions.length === before) return res.status(404).json({error: 'not_found'});
   writeStore();
   res.json({ok: true});
 });
 
-app.delete('/api/panel/users/:username', noStore, sameOrigin, requireUser, (req, res) => {
+const WEAK_PASSWORDS = new Set(['admin', 'password', '123456789012', 'qwertyuiop12', 'aaaaaaaaaaaa', 'pentest12345']);
+// A password needs at least 12 characters, and must not equal the username or a common word.
+function passwordProblem(password, username) {
+  if (typeof password !== 'string' || password.length < 12) return 'short_password';
+  if (password.length > 200) return 'long_password';
+  const low = password.toLowerCase();
+  if (low === String(username).toLowerCase() || WEAK_PASSWORDS.has(low)) return 'weak_password';
+  return '';
+}
+
+app.post('/api/panel/users', panelJson, noStore, sameOrigin, requireUser, requireAdmin, (req, res) => {
+  const username = clean(req.body?.username, 32).toLowerCase();
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!/^[a-z0-9._-]{3,32}$/.test(username)) return res.status(400).json({error: 'bad_username'});
+  const problem = passwordProblem(password, username);
+  if (problem) return res.status(400).json({error: problem});
+  if (store.users.some((u) => u.username === username)) return res.status(409).json({error: 'username_taken'});
+  const pass = hashPass(password);
+  store.users.push({
+    username, salt: pass.salt, hash: pass.hash, createdAt: new Date().toISOString(),
+    role: req.body?.role === 'admin' ? 'admin' : 'editor', sv: 1,
+  });
+  writeStore();
+  res.json({ok: true});
+});
+
+app.delete('/api/panel/users/:username', noStore, sameOrigin, requireUser, requireAdmin, (req, res) => {
   const username = clean(req.params.username, 32).toLowerCase();
   if (username === req.user.username) return res.status(400).json({error: 'cannot_delete_self'});
-  const before = store.users.length;
+  const target = store.users.find((u) => u.username === username);
+  if (!target) return res.status(404).json({error: 'not_found'});
+  // Never remove the last admin: nobody could manage users after that.
+  if (target.role === 'admin' && store.users.filter((u) => u.role === 'admin').length < 2) {
+    return res.status(400).json({error: 'last_admin'});
+  }
   store.users = store.users.filter((u) => u.username !== username);
-  if (store.users.length === before) return res.status(404).json({error: 'not_found'});
-  if (store.users.length === 0) return res.status(400).json({error: 'last_user'});
   writeStore();
   res.json({ok: true});
 });
@@ -417,11 +565,15 @@ app.post('/api/panel/password', panelJson, noStore, sameOrigin, requireUser, (re
   const current = typeof req.body?.current === 'string' ? req.body.current : '';
   const next = typeof req.body?.next === 'string' ? req.body.next : '';
   if (!checkPassword(req.user, current)) return res.status(403).json({error: 'wrong_password'});
-  if (next.length < 6) return res.status(400).json({error: 'short_password'});
+  const problem = passwordProblem(next, req.user.username);
+  if (problem) return res.status(400).json({error: problem});
   const pass = hashPass(next);
   req.user.salt = pass.salt;
   req.user.hash = pass.hash;
+  // A new session version kills every older cookie of this user; this browser gets a fresh one.
+  req.user.sv = (req.user.sv || 1) + 1;
   writeStore();
+  setSession(req, res, req.user);
   res.json({ok: true});
 });
 
@@ -449,7 +601,7 @@ app.post('/api/request', express.json({limit: '16kb'}), (req, res) => {
     topic: clean(body.topic, 80),
     name: clean(body.name, 100),
     biz: clean(body.biz, 120),
-    contact: phoneDigits(body.phone),
+    contact: normalizePhone(body.phone),
     email: clean(body.email, 120),
     mode: clean(body.mode, 40),
     note: clean(body.note, 2000),
@@ -457,7 +609,8 @@ app.post('/api/request', express.json({limit: '16kb'}), (req, res) => {
   };
   if (!data.name || !data.type) return res.status(400).json({error: 'name_and_type_required'});
   // The phone is required, so a request in the panel can always be answered.
-  if (data.contact.length < 10) return res.status(400).json({error: 'phone_required'});
+  if (!validPhone(data.contact)) return res.status(400).json({error: 'invalid_phone'});
+  if (data.email && !validEmail(data.email)) return res.status(400).json({error: 'invalid_email'});
 
   // The panel is the only place a request goes; nothing is mailed.
   addSubmission({kind: 'request', name: data.name, biz: data.biz, contact: data.contact, status: 'new',

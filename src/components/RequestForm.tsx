@@ -1,15 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { REQUEST_TYPES, TRAINING_TOPICS } from "../data";
 import { source, track } from "../track";
+import { normalizePhone, validEmail, validPhone } from "../validate";
 import Icon from "./Icon";
 
 const MODES = ["حضوری", "آنلاین", "فرقی ندارد"];
-// Phone digits only: Persian/Arabic digits and spaces become plain numbers.
-const digits = (v: string) =>
-  v
-    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
-    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
-    .replace(/\D/g, "");
 // Sends one request to /api/request; it shows up in the admin panel.
 export default function RequestForm({ idPrefix = "req", initialType = "" }: { idPrefix?: string; initialType?: string }) {
   const [type, setType] = useState(initialType);
@@ -47,8 +42,8 @@ export default function RequestForm({ idPrefix = "req", initialType = "" }: { id
   const check = () => {
     if (!type) return "نوع درخواست را انتخاب کنید.";
     if (!name.trim()) return "نامتان را بنویسید.";
-    if (digits(phone).length < 10) return "شماره تماس را کامل بنویسید.";
-    if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return "ایمیل درست نیست.";
+    if (!validPhone(phone)) return "شماره تماس درست نیست. نمونه: ۰۹۱۲۳۴۵۶۷۸۹";
+    if (email.trim() && !validEmail(email)) return "ایمیل درست نیست.";
     return "";
   };
   // Once an error is showing, re-check as the visitor fixes it.
@@ -65,7 +60,7 @@ export default function RequestForm({ idPrefix = "req", initialType = "" }: { id
       const res = await fetch("/api/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, typeLabel: current?.label || "", topic, name, biz, phone: digits(phone), email: email.trim(), mode, note, src, website }),
+        body: JSON.stringify({ type, typeLabel: current?.label || "", topic, name, biz, phone: normalizePhone(phone), email: email.trim(), mode, note, src, website }),
       });
       if (!res.ok) throw new Error(String(res.status));
       track("cta", { c: "email", p: `form-${type}` });

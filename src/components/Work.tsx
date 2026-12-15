@@ -16,7 +16,7 @@ export default function Work() {
         </div>
         <ol className="flow">
           {WORK_STEPS.map((s, i) => (
-            <li key={s.title} data-reveal>
+            <li key={s.title} className="glass" data-reveal>
               <div className="top-row" aria-hidden="true">
                 <span className="n">{fa(i + 1)}</span>
                 {s.icon && <span className="ic"><Icon name={s.icon} /></span>}
@@ -27,7 +27,7 @@ export default function Work() {
           ))}
         </ol>
         {/* A sample purchase path: what "finding where customers drop off" means in step three. */}
-        <figure className="leak" data-reveal>
+        <figure className="leak glass" data-reveal>
           <figcaption>
             <b>نمونه مسیر خرید یک فروشگاه آنلاین</b>
             <p>از هر ۱۰٬۰۰۰ نفری که تبلیغ را دیدند، ۴۰۰ نفر خریدند. در قدم سوم دنبال همین می‌گردم: کجای مسیر بیشترین مشتری از دست می‌رود.</p>
